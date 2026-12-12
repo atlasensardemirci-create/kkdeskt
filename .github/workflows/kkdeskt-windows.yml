@@ -209,3 +209,4 @@ jobs:
           files: |
             ./SignOutput/KKdeskt-*.exe
             ./SignOutput/KKdeskt-*.msi
+            ./kkdeskt/kurulum/KKdeskt-Kur.cmd

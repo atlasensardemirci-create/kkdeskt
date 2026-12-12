@@ -78,6 +78,15 @@ def main():
         f'VALUE "ProductName", "{AD}" "\\0"',
     )
 
+    # Tek dosyalik paketleyici (indirilen .exe) dosya bilgileri
+    degistir("libs/portable/Cargo.toml", 'ProductName = "RustDesk"', f'ProductName = "{AD}"')
+    degistir("libs/portable/Cargo.toml", 'OriginalFilename = "rustdesk.exe"', f'OriginalFilename = "{AD}.exe"')
+    degistir(
+        "libs/portable/Cargo.toml",
+        'FileDescription = "RustDesk Remote Desktop"',
+        f'FileDescription = "{AD} Uzak Erisim"',
+    )
+
     # 4) Simgeler
     for hedef in ("res/icon.ico", "res/tray-icon.ico", "flutter/windows/runner/resources/app_icon.ico"):
         kopyala("icon.ico", hedef)
