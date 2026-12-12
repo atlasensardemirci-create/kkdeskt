@@ -16,6 +16,17 @@ if (-not $yonetici) {
     exit
 }
 
+$Kayit = Join-Path $env:PUBLIC 'kkdeskt-kurulum.log'
+Start-Transcript -Path $Kayit -Append | Out-Null
+trap {
+    Write-Host ""
+    Write-Host "HATA: $_" -ForegroundColor Red
+    Write-Host "Kayıt dosyası: $Kayit"
+    Stop-Transcript | Out-Null
+    Read-Host "Kapatmak için Enter'a basın"
+    exit 1
+}
+
 Write-Host "KKdeskt kurulumu" -ForegroundColor Green
 Write-Host "Bu betik: Tailscale'i kurar, KKdeskt'i kurar, kalıcı parolayı ayarlar."
 
@@ -30,7 +41,15 @@ do {
 Baslik "2/5 Tailscale"
 $ts = "$env:ProgramFiles\Tailscale\tailscale.exe"
 if (-not (Test-Path $ts)) {
-    winget install --id Tailscale.Tailscale -e --source winget --silent --accept-package-agreements --accept-source-agreements
+    $tsMsi = Join-Path $env:TEMP 'tailscale.msi'
+    Write-Host "Tailscale indiriliyor..."
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    Invoke-WebRequest -Uri 'https://pkgs.tailscale.com/stable/tailscale-setup-latest-amd64.msi' -OutFile $tsMsi -UseBasicParsing
+    Write-Host "Tailscale kuruluyor..."
+    $q = Start-Process msiexec -ArgumentList "/i `"$tsMsi`" /qn /norestart" -Wait -PassThru
+    if ($q.ExitCode -ne 0 -and $q.ExitCode -ne 3010) { throw "Tailscale kurulumu hata verdi (kod $($q.ExitCode))." }
+    $sure = 0
+    while (-not (Test-Path $ts) -and $sure -lt 60) { Start-Sleep 2; $sure += 2 }
     Start-Sleep 5
 }
 if (-not (Test-Path $ts)) { throw "Tailscale kurulamadı." }
@@ -88,4 +107,5 @@ Write-Host "Tailscale IP   : $tsIp"
 Write-Host "KKdeskt kimlik : $id"
 Write-Host ""
 Write-Host "Başka bir bilgisayardan bağlanmak için KKdeskt'te '$ad' (ya da $tsIp) yazıp parolayı girin."
+Stop-Transcript | Out-Null
 Read-Host "Kapatmak için Enter'a basın"
