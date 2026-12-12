@@ -1,6 +1,9 @@
 ﻿# KKdeskt kurulum betiği
 # Bu bilgisayara Tailscale ve KKdeskt'i kurar, kalıcı parolayı ayarlar, bilgisayara ad verir.
 # Çalıştırma: aynı klasördeki KKdeskt-Kur.cmd dosyasına çift tıklayın.
+#   İsteğe bağlı: -Ad ofis-pc  (adı sormaz)   -UykuKapat  (uyku sorusunu sormadan kapatır)
+
+param([string]$Ad = '', [switch]$UykuKapat)
 
 $ErrorActionPreference = 'Stop'
 $Surum = 'kkdeskt-son'
@@ -12,7 +15,10 @@ function Baslik($m) { Write-Host ""; Write-Host "== $m ==" -ForegroundColor Cyan
 $yonetici = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $yonetici) {
     Write-Host "Yönetici yetkisi isteniyor..."
-    Start-Process powershell -Verb RunAs -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`""
+    $ek = ''
+    if ($Ad) { $ek += " -Ad $Ad" }
+    if ($UykuKapat) { $ek += ' -UykuKapat' }
+    Start-Process powershell -Verb RunAs -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`"$ek"
     exit
 }
 
@@ -33,9 +39,11 @@ Write-Host "Bu betik: Tailscale'i kurar, KKdeskt'i kurar, kalıcı parolayı aya
 # 1) Bilgisayar adı
 Baslik "1/5 Bilgisayar adı"
 Write-Host "Bağlanırken yazacağınız ad. Küçük harf, rakam ve tire kullanın (ör. ofis-muhasebe, santiye-pc)."
-do {
+$ad = $Ad.Trim().ToLower()
+while ($ad -notmatch '^[a-z0-9][a-z0-9-]{0,40}$') {
     $ad = (Read-Host "Bilgisayar adı").Trim().ToLower()
-} until ($ad -match '^[a-z0-9][a-z0-9-]{0,40}$')
+}
+Write-Host "Bilgisayar adı: $ad"
 
 # 2) Tailscale
 Baslik "2/5 Tailscale"
@@ -55,8 +63,26 @@ if (-not (Test-Path $ts)) {
 if (-not (Test-Path $ts)) { throw "Tailscale kurulamadı." }
 Write-Host "Tailscale'e giriş: tarayıcıda açılan sayfada ekibin Tailscale hesabıyla giriş yapın."
 Write-Host "Tarayıcı açılmazsa aşağıda yazan adresi kopyalayıp tarayıcıya yapıştırın."
-& $ts up --unattended --hostname $ad
+$urlDosya = Join-Path $env:PUBLIC 'kkdeskt-tailscale-giris.txt'
+Remove-Item $urlDosya -ErrorAction SilentlyContinue
+$is = Start-Job -ScriptBlock { param($t, $n) & $t up --unattended --hostname $n 2>&1 | ForEach-Object { "$_" } } -ArgumentList $ts, $ad
+$acildi = $false; $sure = 0
+while ($is.State -eq 'Running' -and $sure -lt 900) {
+    Start-Sleep 2; $sure += 2
+    $cikti = (Receive-Job $is -Keep) -join "`n"
+    if (-not $acildi -and $cikti -match '(https://login\.tailscale\.com/\S+)') {
+        $girisUrl = $Matches[1]
+        Set-Content -Path $urlDosya -Value $girisUrl
+        Write-Host "Giriş adresi: $girisUrl"
+        Start-Process $girisUrl
+        $acildi = $true
+    }
+}
+Receive-Job $is | Out-Null
+Remove-Item $urlDosya -ErrorAction SilentlyContinue
 $tsIp = (& $ts ip -4 | Select-Object -First 1)
+if (-not $tsIp) { throw "Tailscale girişi tamamlanmadı." }
+Write-Host "Tailscale bağlandı: $tsIp" = (& $ts ip -4 | Select-Object -First 1)
 
 # 3) KKdeskt
 Baslik "3/5 KKdeskt"
@@ -93,7 +119,7 @@ Write-Host "Sonuç: $sonuc"
 
 # 5) Uyku modu
 Baslik "5/5 Uyku modu"
-$cevap = Read-Host "Bilgisayar prize takılıyken hiç uyumasın mı? (E/H)"
+if ($UykuKapat) { $cevap = 'E' } else { $cevap = Read-Host "Bilgisayar prize takılıyken hiç uyumasın mı? (E/H)" }
 if ($cevap -match '^[eE]') {
     powercfg /change standby-timeout-ac 0
     powercfg /change hibernate-timeout-ac 0
